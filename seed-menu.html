@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seed Menu Data — Campus Food App</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f0f1a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        .card {
+            background: #1a1a2e;
+            border: 1px solid #2d2d4e;
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        }
+        h1 { font-size: 1.6rem; color: #a78bfa; margin-bottom: 6px; }
+        p.sub { color: #64748b; font-size: 0.9rem; margin-bottom: 28px; }
+        .btn {
+            background: linear-gradient(135deg, #7c3aed, #a78bfa);
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: opacity 0.2s;
+        }
+        .btn:hover { opacity: 0.88; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        #log {
+            margin-top: 24px;
+            background: #0d0d1a;
+            border-radius: 10px;
+            padding: 16px;
+            font-size: 0.82rem;
+            font-family: monospace;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+        }
+        .log-line { padding: 3px 0; border-bottom: 1px solid #1e1e3a; }
+        .ok  { color: #34d399; }
+        .err { color: #f87171; }
+        .inf { color: #60a5fa; }
+        .warn { color: #fbbf24; }
+        .stat {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .stat-box {
+            background: #0d0d1a;
+            border-radius: 10px;
+            padding: 14px 20px;
+            flex: 1;
+            min-width: 120px;
+            text-align: center;
+        }
+        .stat-box .num { font-size: 2rem; font-weight: 700; color: #a78bfa; }
+        .stat-box .lbl { font-size: 0.75rem; color: #64748b; margin-top: 2px; }
+        .success-banner {
+            background: linear-gradient(135deg, #064e3b, #065f46);
+            border: 1px solid #34d399;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-top: 20px;
+            color: #6ee7b7;
+            font-weight: 600;
+            display: none;
+        }
+        .warn-banner {
+            background: linear-gradient(135deg, #451a03, #78350f);
+            border: 1px solid #fbbf24;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-top: 16px;
+            color: #fde68a;
+            font-size: 0.85rem;
+            display: none;
+        }
+        .warn-banner strong { display: block; font-size: 0.95rem; margin-bottom: 6px; }
+        .warn-banner ul { padding-left: 18px; margin: 0; }
+        .warn-banner ul li { margin: 2px 0; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>🌱 Seed Menu Data</h1>
+    <p class="sub">Pushes all shop menu items from shop-menu-data.js into your Firestore database.</p>
+
+    <div class="stat" id="stats" style="display:none">
+        <div class="stat-box"><div class="num" id="cnt-total">0</div><div class="lbl">Total Items</div></div>
+        <div class="stat-box"><div class="num" id="cnt-shops">0</div><div class="lbl">Shops</div></div>
+        <div class="stat-box"><div class="num" id="cnt-done">0</div><div class="lbl">Uploaded</div></div>
+        <div class="stat-box"><div class="num" id="cnt-skipped" style="color:#fbbf24">0</div><div class="lbl">Skipped (Dupes)</div></div>
+    </div>
+
+    <div class="warn-banner" id="warn-banner">
+        <strong>⚠️ Duplicate items skipped — already exist in Firestore:</strong>
+        <ul id="dupe-list"></ul>
+    </div>
+
+    <div class="success-banner" id="success-banner">
+        ✅ Menu data seeded successfully! You can close this page.
+    </div>
+
+    <button class="btn" id="seed-btn" onclick="seedData()">🚀 Seed Menu to Firestore</button>
+
+    <div id="log"></div>
+</div>
+
+<!-- Firebase compat SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="shop-menu-data.js"></script>
+
+<script>
+    // ── Firebase Config ──────────────────────────────────────────
+    const firebaseConfig = {
+        apiKey: "AIzaSyChhLqgswD2wdz4a326QoSv9rgjc91viuM",
+        authDomain: "campus-food-app-56a2e.firebaseapp.com",
+        projectId: "campus-food-app-56a2e",
+        storageBucket: "campus-food-app-56a2e.firebasestorage.app",
+        messagingSenderId: "174272327866",
+        appId: "1:174272327866:web:8724bb1f0685529aa75283"
+    };
+    const app = firebase.initializeApp(firebaseConfig);
+    const db  = firebase.firestore();
+
+    // ── Logging ──────────────────────────────────────────────────
+    const logEl = document.getElementById('log');
+    function log(msg, type = 'inf') {
+        logEl.style.display = 'block';
+        const d = document.createElement('div');
+        d.className = `log-line ${type}`;
+        d.textContent = msg;
+        logEl.appendChild(d);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // ── Seed Function ────────────────────────────────────────────
+    async function seedData() {
+        const btn = document.getElementById('seed-btn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Checking Firestore…';
+
+        document.getElementById('stats').style.display = 'flex';
+        document.getElementById('warn-banner').style.display = 'none';
+        document.getElementById('dupe-list').innerHTML = '';
+        document.getElementById('cnt-skipped').textContent = '0';
+
+        try {
+            // 1. Validate local data
+            if (typeof SHOP_MENU_DATA === 'undefined' || !SHOP_MENU_DATA.length) {
+                log('❌ SHOP_MENU_DATA not found. Make sure shop-menu-data.js loaded.', 'err');
+                btn.disabled = false;
+                btn.textContent = '🚀 Seed Menu to Firestore';
+                return;
+            }
+
+            const total = SHOP_MENU_DATA.length;
+            const shops = [...new Set(SHOP_MENU_DATA.map(i => i.shop))];
+            document.getElementById('cnt-total').textContent = total;
+            document.getElementById('cnt-shops').textContent = shops.length;
+            log(`ℹ️ Found ${total} items across ${shops.length} shops`, 'inf');
+            log(`🏪 Shops: ${shops.join(', ')}`, 'inf');
+
+            // 2. Fetch existing items from Firestore and build a duplicate key set
+            //    Key = lowercase "name||shop" to catch exact matches
+            log('🔍 Fetching existing Firestore items to check for duplicates…', 'inf');
+            const existingSnap = await db.collection('menuItems').get();
+            const existingKeys = new Set();
+            existingSnap.forEach(doc => {
+                const d = doc.data();
+                const key = `${(d.name || '').trim().toLowerCase()}||${(d.shop || '').trim().toLowerCase()}`;
+                existingKeys.add(key);
+            });
+            log(`ℹ️ ${existingKeys.size} items already in Firestore`, 'inf');
+
+            // 3. Split incoming items into new vs duplicate
+            const toUpload = [];
+            const duplicates = [];
+
+            SHOP_MENU_DATA.forEach(item => {
+                const key = `${(item.name || '').trim().toLowerCase()}||${(item.shop || '').trim().toLowerCase()}`;
+                if (existingKeys.has(key)) {
+                    duplicates.push(item);
+                } else {
+                    toUpload.push(item);
+                }
+            });
+
+            // 4. Show duplicate warnings
+            if (duplicates.length > 0) {
+                const warnBanner = document.getElementById('warn-banner');
+                const dupeList  = document.getElementById('dupe-list');
+                warnBanner.style.display = 'block';
+                duplicates.forEach(item => {
+                    log(`⚠️ Skipped duplicate: "${item.name}" (${item.shop || 'no shop'})`, 'warn');
+                    const li = document.createElement('li');
+                    li.textContent = `${item.name}  —  ${item.shop || 'no shop'}`;
+                    dupeList.appendChild(li);
+                });
+                document.getElementById('cnt-skipped').textContent = duplicates.length;
+            }
+
+            // 5. Upload only new items
+            if (toUpload.length === 0) {
+                log('⚠️ All items already exist in Firestore. Nothing new to add.', 'warn');
+                document.getElementById('success-banner').style.display = 'block';
+                document.getElementById('success-banner').textContent =
+                    `⚠️ No new items added — all ${duplicates.length} items already exist in Firestore.`;
+                document.getElementById('success-banner').style.background =
+                    'linear-gradient(135deg, #451a03, #78350f)';
+                document.getElementById('success-banner').style.color = '#fde68a';
+                document.getElementById('success-banner').style.border = '1px solid #fbbf24';
+                btn.textContent = '✅ Done (nothing new)';
+                return;
+            }
+
+            log(`➕ Uploading ${toUpload.length} new item(s)…`, 'inf');
+            let uploaded = 0;
+            const batchSize = 500;
+            for (let i = 0; i < toUpload.length; i += batchSize) {
+                const batch = db.batch();
+                const chunk = toUpload.slice(i, i + batchSize);
+                chunk.forEach(item => {
+                    const ref = db.collection('menuItems').doc();
+                    batch.set(ref, item);
+                });
+                await batch.commit();
+                uploaded += chunk.length;
+                document.getElementById('cnt-done').textContent = uploaded;
+                log(`✅ Uploaded batch: ${uploaded}/${toUpload.length} new items`, 'ok');
+            }
+
+            // 6. Done
+            const summary = duplicates.length > 0
+                ? `🎉 Done! ${uploaded} new items added, ${duplicates.length} duplicates skipped.`
+                : `🎉 All ${uploaded} items seeded successfully!`;
+            log(summary, 'ok');
+            document.getElementById('success-banner').style.display = 'block';
+            document.getElementById('success-banner').textContent = summary;
+            btn.textContent = '✅ Done!';
+
+        } catch (err) {
+            log(`❌ Error: ${err.message}`, 'err');
+            console.error(err);
+            btn.disabled = false;
+            btn.textContent = '🚀 Retry Seed';
+        }
+    }
+</script>
+</body>
+</html>
